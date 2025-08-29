@@ -306,4 +306,4 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/jetbrains,visualstudiocode,go,goland,linux,macos,windows
-
+.idea/

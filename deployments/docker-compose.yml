@@ -1,1 +1,40 @@
-# TODO: Add docker-compose configuration
+version: "3"
+
+services:
+  buglens:
+    build:
+      context: ../
+      dockerfile: deployments/docker/dev/Dockerfile
+    container_name: buglens-backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      - influxdb
+    restart: unless-stopped
+
+  influxdb:
+    image: influxdb:3-core
+    ports:
+      - 8181:8181
+
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://localhost:8086/health" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+
+  explorer:
+    image: influxdata/influxdb3-ui:1.1.0
+    container_name: influxdb-explorer
+    ports:
+      - "8888:80"         # UI available at http://localhost:8888
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    command: [ "--mode=admin" ]
+    environment:
+      # Point Explorer to the InfluxDB Core instance
+      INFLUXDB_URL: http://influxdb:8086
