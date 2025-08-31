@@ -87,6 +87,7 @@ func newHTTPServer(mux *chi.Mux) *http.Server {
 
 func (b *Buglens) Run() error {
 	sugar := b.Logger.Sugar()
+	errCh := make(chan struct{})
 	defer func() {
 		if err := recover(); err != nil {
 			sugar.Error(err)
@@ -96,7 +97,7 @@ func (b *Buglens) Run() error {
 		if err := b.Logger.Sync(); err != nil {
 			// zap have errors in linux like systems, if we are using standard outputs
 			if !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTTY) {
-				b.Logger.Sugar().Warnw("logger sync error", "err", err)
+				sugar.Warnw("logger sync error", "err", err)
 			}
 		}
 	}()
@@ -115,34 +116,34 @@ func (b *Buglens) Run() error {
 			serverErr = server.ListenAndServe()
 		}
 		if serverErr != nil {
-
+			errCh <- struct{}{}
 		}
 	}()
-	
-	//select {
-	//case err := <-errCh:
-	//	sugar.Errorw("http server error", "err", err)
-	//	_ = b.shutdownServer(10 * time.Second)
-	//	return err
-	//case sig := <-*b.CtxChan:
-	//	sugar.Infow("shutdown signal received", "signal", sig.String())
-	//	return b.shutdownServer(10 * time.Second)
-	//}
+
+	select {
+	case err := <-errCh:
+		sugar.Errorw("http server error", "err", err)
+		shutdownErr := b.Shutdown()
+		return shutdownErr
+	case sig := <-*b.CtxChan:
+		sugar.Infow("shutdown signal received", "signal", sig.String())
+		return b.Shutdown()
+	}
 
 	return nil
 }
 
 // Shutdown process that shutdowns the app
-func (b *Buglens) Shutdown() {
+func (b *Buglens) Shutdown() error {
 	// close influxdb
 	if err := b.Connections.InfluxConn.Close(); err != nil {
-		b.Logger.Sugar().Warn(err)
+		return err
 	}
 
 	// close logger
 	if err := b.Logger.Sync(); err != nil {
-		b.Logger.Sugar().Warn(err)
+		return err
 	}
 
-	return
+	return nil
 }
